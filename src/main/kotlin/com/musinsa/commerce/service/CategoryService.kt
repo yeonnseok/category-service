@@ -62,14 +62,14 @@ class CategoryService(
 
     @Transactional
     fun createCategory(createDto: CreateCategoryDto): CategoryDto {
-        require(createDto.id != null && categoryRepository.existsById(createDto.id)) {
-            "## Category already exists with id: ${createDto.id}"
+        if (createDto.id != null && categoryRepository.existsById(createDto.id)) {
+            throw IllegalArgumentException("Category already exists with id: ${createDto.id}")
         }
 
         if (createDto.parentId != null) {
             categoryRepository.findById(createDto.parentId)
                 .orElseThrow {
-                    CategoryNotFoundException("## Parent category not found with id: ${createDto.parentId}")
+                    CategoryNotFoundException("Parent category not found with id: ${createDto.parentId}")
                 }
         }
 

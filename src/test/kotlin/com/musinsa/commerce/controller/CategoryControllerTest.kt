@@ -4,12 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.musinsa.commerce.controller.dto.CategoryDto
 import com.musinsa.commerce.controller.dto.CreateCategoryDto
 import com.musinsa.commerce.service.CategoryService
+import com.ninjasquad.springmockk.MockkBean
+import io.mockk.every
 import org.junit.jupiter.api.Test
-import org.mockito.ArgumentMatchers.any
-import org.mockito.BDDMockito.given
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -22,7 +21,7 @@ class CategoryControllerTest {
     @Autowired
     private lateinit var mockMvc: MockMvc
 
-    @MockBean
+    @MockkBean
     private lateinit var categoryService: CategoryService
 
     @Autowired
@@ -42,7 +41,7 @@ class CategoryControllerTest {
                 CategoryDto(101, "긴팔 티셔츠", 10, 3, emptyList())
             )
         )
-        given(categoryService.getCategory(categoryId, true)).willReturn(category)
+        every { categoryService.getCategory(categoryId, true) } returns category
 
         // when & then
         mockMvc.perform(get("/api/categories/{id}", categoryId))
@@ -59,7 +58,7 @@ class CategoryControllerTest {
         // given
         val categoryId = 10L
         val category = CategoryDto(10, "티셔츠", 1, 2, emptyList())
-        given(categoryService.getCategory(categoryId, false)).willReturn(category)
+        every { categoryService.getCategory(categoryId, false) } returns category
 
         // when & then
         mockMvc.perform(get("/api/categories/{id}?withHierarchy=false", categoryId))
@@ -95,7 +94,7 @@ class CategoryControllerTest {
                 )
             )
         )
-        given(categoryService.getCategoryTree()).willReturn(treeStructure)
+        every { categoryService.getCategoryTree() } returns treeStructure
 
         // when & then
         mockMvc.perform(get("/api/categories/tree"))
@@ -127,7 +126,7 @@ class CategoryControllerTest {
             children = emptyList()
         )
 
-        given(categoryService.createCategory(any(CreateCategoryDto::class.java))).willReturn(createdCategory)
+        every { categoryService.createCategory(any()) } returns createdCategory
 
         // when & then
         mockMvc.perform(
@@ -160,7 +159,7 @@ class CategoryControllerTest {
             children = emptyList()
         )
 
-        given(categoryService.createCategory(any(CreateCategoryDto::class.java))).willReturn(createdCategory)
+        every { categoryService.createCategory(any()) } returns createdCategory
 
         // when & then
         mockMvc.perform(
