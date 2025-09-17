@@ -1,30 +1,22 @@
 # Commerce Category Service
 
-무신사 커머스 카테고리 조회 서비스
+무신사 커머스 카테고리 관리 서비스
 
-## 기술 스택
-
-- Kotlin 1.9.25
-- Spring Boot 3.5.5
-- Spring Data JPA
-- H2 Database (개발 환경)
-- MySQL (프로덕션 환경)
-- Gradle
 
 ## 프로젝트 구조
 
 ```
 commerce/
 ├── src/main/kotlin/com/musinsa/commerce/
-│   ├── controller/      # REST API 컨트롤러
-│   ├── service/         # 비즈니스 로직 서비스
-│   ├── repository/      # JPA 리포지토리
-│   ├── domain/          # 엔티티 클래스
-│   ├── dto/             # 데이터 전송 객체
-│   └── exception/       # 예외 클래스
+│   ├── controller/
+│   │   └── dto/        # Request/Response DTOs
+│   ├── service/        # 비즈니스 로직 + 캐싱
+│   ├── repository/     # JPA 리포지토리
+│   ├── domain/         # 엔티티 클래스
+│   └── exception/      # 커스텀 예외
 └── src/main/resources/
-    ├── application.yml  # 애플리케이션 설정
-    └── data.sql        # 샘플 데이터 초기화 스크립트
+    ├── application.yml
+    └── data.sql        # 초기 데이터
 ```
 
 ## 실행 방법
@@ -45,6 +37,43 @@ commerce/
 - Username: `sa`
 - Password: (빈 값)
 
+## Category Entity 데이터 구조
+
+### Entity 클래스
+```kotlin
+@Entity
+@Table(name = "categories")
+data class Category(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    val id: Long? = null,
+
+    @Column(nullable = false, length = 100)
+    val name: String,
+
+    @Column(name = "parent_id")
+    val parentId: Long? = null,
+
+    @Column(nullable = false)
+    val level: Int
+)
+```
+
+### 데이터 구조 특징
+- **id**: 자동 생성 Primary Key (null 가능 - 새 엔티티)
+- **name**: 카테고리명 (필수, 최대 100자)
+- **parentId**: 부모 카테고리 참조 (null = 루트 카테고리)
+- **level**: 계층 레벨 (1부터 시작, parentId 기반 자동 계산)
+
+### 계층 구조 예시
+```
+상의 (id:1, parentId:null, level:1)
+├── 티셔츠 (id:10, parentId:1, level:2)
+│   ├── 반팔 티셔츠 (id:100, parentId:10, level:3)
+│   └── 긴팔 티셔츠 (id:101, parentId:10, level:3)
+└── 셔츠 (id:11, parentId:1, level:2)
+```
+
 ## API 명세
 
 ### Base URL
@@ -52,11 +81,39 @@ commerce/
 http://localhost:8080
 ```
 
-### 1. 전체 카테고리 조회
+### 1. 카테고리 생성 (CREATE)
 
-최상위 카테고리부터 모든 하위 카테고리를 트리 구조로 조회합니다.
+**Endpoint**: `POST /api/categories`
 
-**Endpoint**: `GET /api/categories`
+**Request Body**:
+```json
+{
+  "id": 999,           
+  "name": "새카테고리",  
+  "parentId": 1       
+}
+```
+
+**Response** (201 Created):
+```json
+{
+  "id": 999,
+  "name": "새카테고리",
+  "parentId": 1,
+  "level": 2,         
+  "children": []
+}
+```
+
+**Error Cases**:
+- 400 Bad Request: name이 비어있는 경우
+- 404 Not Found: parentId가 존재하지 않는 경우
+- 400 Bad Request: id가 이미 존재하는 경우
+
+### 2. 카테고리 조회 (READ)
+
+#### 2.1 전체 트리 조회
+**Endpoint**: `GET /api/categories/tree`
 
 **Response** (200 OK):
 ```json
@@ -121,85 +178,77 @@ http://localhost:8080
     "id": 2,
     "name": "하의",
     "level": 1,
-    "children": [...]
+    "children": []
   },
   {
     "id": 3,
     "name": "아우터",
     "level": 1,
-    "children": [...]
+    "children": []
   },
   {
     "id": 4,
     "name": "신발",
     "level": 1,
-    "children": [...]
+    "children": []
   },
   {
     "id": 5,
     "name": "가방",
     "level": 1,
-    "children": [...]
+    "children": []
   },
   {
     "id": 6,
     "name": "악세서리",
     "level": 1,
-    "children": [...]
+    "children": []
   }
 ]
 ```
 
-### 2. 특정 카테고리 조회
-
-특정 카테고리와 하위 카테고리를 트리 구조로 조회합니다.
-
+#### 2.2 특정 카테고리 조회
 **Endpoint**: `GET /api/categories/{id}`
 
-**Parameters**:
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| id | Long | Yes | 카테고리 ID |
+**Query Parameters**:
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| withHierarchy | Boolean | No | true | 하위 카테고리 포함 여부 |
 
-**Response** (200 OK):
+**Response** (200 OK) - withHierarchy=true:
 ```json
 {
-  "id": 1,
-  "name": "상의",
-  "level": 1,
+  "id": 10,
+  "name": "티셔츠",
+  "parentId": 1,
+  "level": 2,
   "children": [
     {
-      "id": 10,
-      "name": "티셔츠",
-      "level": 2,
-      "children": [
-        {
-          "id": 100,
-          "name": "반팔 티셔츠",
-          "level": 3,
-          "children": []
-        },
-        {
-          "id": 101,
-          "name": "긴팔 티셔츠",
-          "level": 3,
-          "children": []
-        },
-        {
-          "id": 102,
-          "name": "나시",
-          "level": 3,
-          "children": []
-        }
-      ]
+      "id": 100,
+      "name": "반팔 티셔츠",
+      "parentId": 10,
+      "level": 3,
+      "children": []
     },
     {
-      "id": 11,
-      "name": "셔츠",
-      "level": 2,
+      "id": 101,
+      "name": "긴팔 티셔츠",
+      "parentId": 10,
+      "level": 3,
       "children": []
     }
   ]
+}
+```
+
+**Response** (200 OK) - withHierarchy=false:
+```json
+{
+  "id": 10,
+  "name": "티셔츠",
+  "parentId": 1,
+  "level": 2,
+  "children": []
 }
 ```
 
@@ -209,9 +258,55 @@ http://localhost:8080
   "timestamp": "2024-01-01T12:00:00",
   "status": 404,
   "error": "Not Found",
-  "message": "Category not found with id: {id}"
+  "message": "Category not found with id: 10"
 }
 ```
+
+### 3. 카테고리 수정 (UPDATE)
+
+**Endpoint**: `PUT /api/categories/{id}`
+
+**Request Body**:
+```json
+{
+  "name": "수정된 카테고리명", 
+  "parentId": 2           
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "id": 10,
+  "name": "수정된 카테고리명",
+  "parentId": 2,
+  "level": 2,          
+  "children": []    
+}
+```
+
+**Error Cases**:
+- 400 Bad Request: name이 비어있는 경우
+- 404 Not Found: id 또는 parentId가 존재하지 않는 경우
+- 400 Bad Request: 순환 참조가 발생하는 경우 (자손을 부모로 설정)
+
+**특별 동작**:
+- parentId 변경 시 해당 카테고리와 모든 자손의 level이 자동으로 재계산됨
+- 자식 카테고리들은 부모와 함께 이동 (서브트리 전체 이동)
+
+### 4. 카테고리 삭제 (DELETE)
+
+**Endpoint**: `DELETE /api/categories/{id}`
+
+**Response** (204 No Content): 성공
+
+**Error Cases**:
+- 404 Not Found: 카테고리가 존재하지 않는 경우
+- 400 Bad Request: 자식 카테고리가 있는 경우 (삭제 불가)
+
+**제약사항**:
+- 자식이 있는 카테고리는 삭제 불가
+- 먼저 모든 자식을 삭제하거나 다른 부모로 이동시켜야 함
 
 ## Response DTO
 
@@ -260,30 +355,6 @@ http://localhost:8080
 - **청바지**: 스키니진, 와이드진, 스트레이트진
 - **운동화**: 런닝화, 농구화, 스니커즈
 
-## 환경별 설정
-
-### 개발 환경 (dev)
-- H2 In-Memory Database 사용
-- DDL 자동 생성 (create)
-- SQL 로그 출력
-- 샘플 데이터 자동 로드
-
-### QA 환경 (qa)
-- MySQL Database 사용
-- DDL 검증 모드 (validate)
-
-### 프로덕션 환경 (prod)
-- MySQL Database 사용
-- DDL 검증 모드 (validate)
-- SQL 로그 비활성화
-
-## 에러 처리
-
-### CategoryNotFoundException
-카테고리를 찾을 수 없을 때 발생합니다.
-- HTTP Status: 404 Not Found
-- Message: "Category not found with id: {id}"
-
 ## 테스트
 
 ### API 테스트 예제
@@ -302,10 +373,28 @@ curl http://localhost:8080/api/categories/10
 curl -s http://localhost:8080/api/categories | python3 -m json.tool
 ```
 
-## 주요 특징
+## API 테스트 예제 (CRUD)
 
-1. **계층적 카테고리 구조**: 3단계 깊이의 트리 구조 지원
-2. **트리 구조 응답**: 카테고리 조회 시 계층 구조를 트리 형태로 반환
-3. **논리적 삭제**: is_active 필드를 통한 소프트 삭제 지원
-4. **읽기 전용 API**: 카테고리 조회만 지원 (CUD 작업은 내부 관리용)
-5. **샘플 데이터 제공**: 개발 환경에서 자동으로 테스트 데이터 생성
+```bash
+# 1. CREATE - 새 카테고리 생성
+curl -X POST http://localhost:8080/api/categories \
+  -H "Content-Type: application/json" \
+  -d '{"name": "새카테고리", "parentId": 1}'
+
+# 2. READ - 전체 트리 조회
+curl http://localhost:8080/api/categories/tree
+
+# 3. READ - 특정 카테고리 조회 (계층 포함)
+curl http://localhost:8080/api/categories/10
+
+# 4. READ - 특정 카테고리만 조회 (계층 미포함)
+curl "http://localhost:8080/api/categories/10?withHierarchy=false"
+
+# 5. UPDATE - 카테고리 수정
+curl -X PUT http://localhost:8080/api/categories/10 \
+  -H "Content-Type: application/json" \
+  -d '{"name": "수정된 티셔츠", "parentId": 2}'
+
+# 6. DELETE - 카테고리 삭제
+curl -X DELETE http://localhost:8080/api/categories/100
+```
