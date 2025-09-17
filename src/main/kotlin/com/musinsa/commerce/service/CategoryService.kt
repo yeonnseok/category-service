@@ -3,6 +3,7 @@ package com.musinsa.commerce.service
 import com.musinsa.commerce.domain.Category
 import com.musinsa.commerce.controller.dto.CategoryDto
 import com.musinsa.commerce.controller.dto.CreateCategoryDto
+import com.musinsa.commerce.controller.dto.UpdateCategoryDto
 import com.musinsa.commerce.exception.CategoryNotFoundException
 import com.musinsa.commerce.repository.CategoryRepository
 import org.springframework.stereotype.Service
@@ -66,19 +67,106 @@ class CategoryService(
             throw IllegalArgumentException("Category already exists with id: ${createDto.id}")
         }
 
-        if (createDto.parentId != null) {
-            categoryRepository.findById(createDto.parentId)
-                .orElseThrow {
-                    CategoryNotFoundException("Parent category not found with id: ${createDto.parentId}")
-                }
+        val level = if (createDto.parentId != null) {
+            val parentCategory = categoryRepository.findById(createDto.parentId)
+                .orElseThrow { CategoryNotFoundException("Parent category not found with id: ${createDto.parentId}") }
+            parentCategory.level + 1
+        } else {
+            1
         }
 
-        val savedCategory = categoryRepository.save(createDto.toEntity())
+        val savedCategory = categoryRepository.save(createDto.toEntity(level))
 
         refreshCache()
 
         return categoryCache[savedCategory.id]
             ?: CategoryDto.from(savedCategory)
+    }
+
+    @Transactional
+    fun updateCategory(id: Long, updateDto: UpdateCategoryDto): CategoryDto {
+        val existingCategory = categoryRepository.findById(id)
+            .orElseThrow { CategoryNotFoundException("Category not found with id: $id") }
+
+        val newLevel = if (updateDto.parentId != existingCategory.parentId) {
+            if (updateDto.parentId != null) {
+                val parentCategory = categoryRepository.findById(updateDto.parentId)
+                    .orElseThrow { CategoryNotFoundException("Parent category not found with id: ${updateDto.parentId}") }
+
+                if (isDescendantOf(updateDto.parentId, id)) {
+                    throw IllegalArgumentException("Cannot set a descendant as parent (circular reference)")
+                }
+
+                parentCategory.level + 1
+            } else {
+                1
+            }
+        } else {
+            existingCategory.level
+        }
+
+        val updatedCategory = Category(
+            id = id,
+            name = updateDto.name,
+            parentId = updateDto.parentId,
+            level = newLevel
+        )
+
+        val savedCategory = categoryRepository.save(updatedCategory)
+
+        if (newLevel != existingCategory.level) {
+            updateDescendantLevels(id, newLevel)
+        }
+
+        refreshCache()
+
+        return categoryCache[savedCategory.id]
+            ?: CategoryDto.from(savedCategory)
+    }
+
+    @Transactional
+    fun deleteCategory(id: Long) {
+        if (!categoryRepository.existsById(id)) {
+            throw CategoryNotFoundException("Category not found with id: $id")
+        }
+
+        val hasChildren = categoryRepository.findByParentId(id).isNotEmpty()
+        if (hasChildren) {
+            throw IllegalArgumentException("Cannot delete category with children")
+        }
+
+        categoryRepository.deleteById(id)
+        refreshCache()
+    }
+
+    private fun isDescendantOf(possibleDescendantId: Long, ancestorId: Long): Boolean {
+        var currentId: Long? = possibleDescendantId
+
+        while (currentId != null) {
+            if (currentId == ancestorId) {
+                return true
+            }
+
+            val category = categoryRepository.findById(currentId)
+            currentId = category.orElse(null)?.parentId
+        }
+
+        return false
+    }
+
+    private fun updateDescendantLevels(parentId: Long, parentLevel: Int) {
+        val children = categoryRepository.findByParentId(parentId)
+        children.forEach { child ->
+            val updatedChild = Category(
+                id = child.id,
+                name = child.name,
+                parentId = child.parentId,
+                level = parentLevel + 1
+            )
+            categoryRepository.save(updatedChild)
+
+            child.id?.let { updateDescendantLevels(it, parentLevel + 1) }
+        }
     }
 
     private fun buildTree(category: Category, childrenMap: Map<Long?, List<Category>>): CategoryDto {

@@ -41,8 +41,7 @@ class CategoryServiceCreateTest {
         val createDto = CreateCategoryDto(
             id = null, // auto-increment
             name = "자동생성ID카테고리",
-            parentId = null,
-            level = 1
+            parentId = null
         )
 
         val savedCategory = Category(
@@ -78,8 +77,7 @@ class CategoryServiceCreateTest {
         val createDto = CreateCategoryDto(
             id = 100L,
             name = "새로운 상위 카테고리",
-            parentId = null,
-            level = 1
+            parentId = null
         )
 
         val savedCategory = Category(
@@ -117,8 +115,7 @@ class CategoryServiceCreateTest {
         val createDto = CreateCategoryDto(
             id = 200L,
             name = "새로운 하위 카테고리",
-            parentId = 1L,
-            level = 2
+            parentId = 1L
         )
 
         val parentCategory = Category(1, "상의", null, 1)
@@ -160,8 +157,7 @@ class CategoryServiceCreateTest {
         val createDto = CreateCategoryDto(
             id = 1L, // existing id
             name = "중복카테고리",
-            parentId = null,
-            level = 1
+            parentId = null
         )
 
         `when`(categoryRepository.existsById(1L)).thenReturn(true)
@@ -181,8 +177,7 @@ class CategoryServiceCreateTest {
         val createDto = CreateCategoryDto(
             id = 300L,
             name = "새카테고리",
-            parentId = 999L,
-            level = 2
+            parentId = 999L
         )
 
         `when`(categoryRepository.findById(999L)).thenReturn(Optional.empty())

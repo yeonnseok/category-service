@@ -2,6 +2,7 @@ package com.musinsa.commerce.controller
 
 import com.musinsa.commerce.controller.dto.CategoryDto
 import com.musinsa.commerce.controller.dto.CreateCategoryDto
+import com.musinsa.commerce.controller.dto.UpdateCategoryDto
 import com.musinsa.commerce.service.CategoryService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -35,5 +36,20 @@ class CategoryController(
     ): ResponseEntity<CategoryDto> {
         val category = categoryService.createCategory(createDto)
         return ResponseEntity.status(HttpStatus.CREATED).body(category)
+    }
+
+    @PutMapping("/{id}")
+    fun updateCategory(
+        @PathVariable id: Long,
+        @Valid @RequestBody updateDto: UpdateCategoryDto
+    ): ResponseEntity<CategoryDto> {
+        val category = categoryService.updateCategory(id, updateDto)
+        return ResponseEntity.ok(category)
+    }
+
+    @DeleteMapping("/{id}")
+    fun deleteCategory(@PathVariable id: Long): ResponseEntity<Void> {
+        categoryService.deleteCategory(id)
+        return ResponseEntity.noContent().build()
     }
 }

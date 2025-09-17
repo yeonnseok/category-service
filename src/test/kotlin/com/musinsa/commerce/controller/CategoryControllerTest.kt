@@ -3,16 +3,18 @@ package com.musinsa.commerce.controller
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.musinsa.commerce.controller.dto.CategoryDto
 import com.musinsa.commerce.controller.dto.CreateCategoryDto
+import com.musinsa.commerce.controller.dto.UpdateCategoryDto
 import com.musinsa.commerce.service.CategoryService
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.every
+import io.mockk.just
+import io.mockk.runs
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
 
 @WebMvcTest(CategoryController::class)
@@ -114,8 +116,7 @@ class CategoryControllerTest {
         val createDto = CreateCategoryDto(
             id = null,
             name = "새카테고리",
-            parentId = 1L,
-            level = 2
+            parentId = 1L
         )
 
         val createdCategory = CategoryDto(
@@ -147,8 +148,7 @@ class CategoryControllerTest {
         val createDto = CreateCategoryDto(
             id = 999L,
             name = "새카테고리",
-            parentId = 1L,
-            level = 2
+            parentId = 1L
         )
 
         val createdCategory = CategoryDto(
@@ -180,8 +180,7 @@ class CategoryControllerTest {
         val invalidDto = mapOf(
             "id" to 999,
             "name" to "",
-            "parentId" to 1,
-            "level" to 2
+            "parentId" to 1
         )
 
         // when & then
@@ -191,5 +190,48 @@ class CategoryControllerTest {
                 .content(objectMapper.writeValueAsString(invalidDto))
         )
             .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `updateCategory should update category successfully`() {
+        // given
+        val categoryId = 10L
+        val updateDto = UpdateCategoryDto(
+            name = "업데이트된 카테고리",
+            parentId = 2L
+        )
+
+        val updatedCategory = CategoryDto(
+            id = 10L,
+            name = "업데이트된 카테고리",
+            parentId = 2L,
+            level = 2,
+            children = emptyList()
+        )
+
+        every { categoryService.updateCategory(categoryId, any()) } returns updatedCategory
+
+        // when & then
+        mockMvc.perform(
+            put("/api/categories/{id}", categoryId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updateDto))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(10))
+            .andExpect(jsonPath("$.name").value("업데이트된 카테고리"))
+            .andExpect(jsonPath("$.parentId").value(2))
+    }
+
+    @Test
+    fun `deleteCategory should delete category successfully`() {
+        // given
+        val categoryId = 100L
+
+        every { categoryService.deleteCategory(categoryId) } just runs
+
+        // when & then
+        mockMvc.perform(delete("/api/categories/{id}", categoryId))
+            .andExpect(status().isNoContent)
     }
 }

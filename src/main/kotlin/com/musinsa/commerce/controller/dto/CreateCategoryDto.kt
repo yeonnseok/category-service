@@ -11,15 +11,12 @@ data class CreateCategoryDto(
     @field:NotBlank(message = "카테고리 이름은 필수입니다")
     val name: String,
 
-    val parentId: Long? = null,
-
-    @field:Positive(message = "레벨은 양수여야 합니다")
-    val level: Int
+    val parentId: Long? = null
 ) {
-    fun toEntity() = Category(
+    fun toEntity(level: Int) = Category(
         id = this.id,
         name = this.name,
         parentId = this.parentId,
-        level = this.level
+        level = level
     )
 }
