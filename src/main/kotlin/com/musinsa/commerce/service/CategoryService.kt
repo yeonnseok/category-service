@@ -48,7 +48,10 @@ class CategoryService(
             return CategoryDto.from(category)
         }
 
-        // TODO: 캐시 비어있을 때 db 조회 로직 추가
+        if (categoryCache.isEmpty()) {
+            refreshCache()
+        }
+
         return categoryCache[id]
             ?: throw CategoryNotFoundException("Category not found with id: $id")
     }
@@ -59,13 +62,15 @@ class CategoryService(
 
     @Transactional
     fun createCategory(createDto: CreateCategoryDto): CategoryDto {
-        if (createDto.id != null && categoryRepository.existsById(createDto.id)) {
-            throw IllegalArgumentException("## Category already exists with id: ${createDto.id}")
+        require(createDto.id != null && categoryRepository.existsById(createDto.id)) {
+            "## Category already exists with id: ${createDto.id}"
         }
 
         if (createDto.parentId != null) {
             categoryRepository.findById(createDto.parentId)
-                .orElseThrow { CategoryNotFoundException("## Parent category not found with id: ${createDto.parentId}") }
+                .orElseThrow {
+                    CategoryNotFoundException("## Parent category not found with id: ${createDto.parentId}")
+                }
         }
 
         val savedCategory = categoryRepository.save(createDto.toEntity())
