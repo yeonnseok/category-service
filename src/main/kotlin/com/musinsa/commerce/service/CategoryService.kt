@@ -1,7 +1,8 @@
 package com.musinsa.commerce.service
 
 import com.musinsa.commerce.domain.Category
-import com.musinsa.commerce.dto.CategoryDto
+import com.musinsa.commerce.controller.dto.CategoryDto
+import com.musinsa.commerce.controller.dto.CreateCategoryDto
 import com.musinsa.commerce.exception.CategoryNotFoundException
 import com.musinsa.commerce.repository.CategoryRepository
 import org.springframework.stereotype.Service
@@ -44,9 +45,10 @@ class CategoryService(
         if (withHierarchy == false) {
             val category = categoryRepository.findById(id)
                 .orElseThrow { CategoryNotFoundException("Category not found with id: $id") }
-            return toDto(category)
+            return CategoryDto.from(category)
         }
 
+        // TODO: 캐시 비어있을 때 db 조회 로직 추가
         return categoryCache[id]
             ?: throw CategoryNotFoundException("Category not found with id: $id")
     }
@@ -55,10 +57,29 @@ class CategoryService(
         return rootCategories
     }
 
+    @Transactional
+    fun createCategory(createDto: CreateCategoryDto): CategoryDto {
+        if (createDto.id != null && categoryRepository.existsById(createDto.id)) {
+            throw IllegalArgumentException("## Category already exists with id: ${createDto.id}")
+        }
+
+        if (createDto.parentId != null) {
+            categoryRepository.findById(createDto.parentId)
+                .orElseThrow { CategoryNotFoundException("## Parent category not found with id: ${createDto.parentId}") }
+        }
+
+        val savedCategory = categoryRepository.save(createDto.toEntity())
+
+        refreshCache()
+
+        return categoryCache[savedCategory.id]
+            ?: CategoryDto.from(savedCategory)
+    }
+
     private fun buildTree(category: Category, childrenMap: Map<Long?, List<Category>>): CategoryDto {
         val children = childrenMap[category.id] ?: emptyList()
         return CategoryDto(
-            id = category.id,
+            id = requireNotNull(category.id),
             name = category.name,
             parentId = category.parentId,
             level = category.level,
@@ -66,13 +87,4 @@ class CategoryService(
         )
     }
 
-    private fun toDto(category: Category): CategoryDto {
-        return CategoryDto(
-            id = category.id,
-            name = category.name,
-            parentId = category.parentId,
-            level = category.level,
-            children = emptyList()
-        )
-    }
 }

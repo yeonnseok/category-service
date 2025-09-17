@@ -1,7 +1,10 @@
 package com.musinsa.commerce.controller
 
-import com.musinsa.commerce.dto.CategoryDto
+import com.musinsa.commerce.controller.dto.CategoryDto
+import com.musinsa.commerce.controller.dto.CreateCategoryDto
 import com.musinsa.commerce.service.CategoryService
+import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
 
@@ -24,5 +27,13 @@ class CategoryController(
     fun getCategoryTree(): ResponseEntity<List<CategoryDto>> {
         val categories = categoryService.getCategoryTree()
         return ResponseEntity.ok(categories)
+    }
+
+    @PostMapping
+    fun createCategory(
+        @Valid @RequestBody createDto: CreateCategoryDto
+    ): ResponseEntity<CategoryDto> {
+        val category = categoryService.createCategory(createDto)
+        return ResponseEntity.status(HttpStatus.CREATED).body(category)
     }
 }
